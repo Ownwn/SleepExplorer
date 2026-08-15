@@ -14,16 +14,26 @@ public class Main {
         App.createVisualisation(days);
     }
 
+    private static String lookup(Map<String, String> row, Data data) {
+        for (String key : data.keys) {
+            String value = row.get(key);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     public static List<Day> parseDays(List<Map<String, String>> rows) {
 
         assert rows.stream().map(Map::size).distinct().count() == 1L;
 
         List<Day> days = new ArrayList<>();
         for (var row : rows) {
-            Map<Data, String> data = Arrays.stream(Data.values())
-                    .collect(HashMap::new, (map, val) -> map.put(val, row.get(val.key)), (_, _) -> {
-                        throw new Error();
-                    });
+            Map<Data, String> data = new HashMap<>();
+            for (Data val : Data.values()) {
+                data.put(val, lookup(row, val));
+            }
 
             Map<Data, String> isos = new HashMap<>();
             isos.put(Data.FROMDATE, data.remove(Data.FROMDATE));
@@ -38,29 +48,29 @@ public class Main {
     }
 
     enum Data {
-        FROMDATE("fromDate"),
-        TODATE("toDate"),
-        BEDTIME("bedtime"),
-        WAKETIME("waketime"),
-        INBEDTIME("inBed"),
-        AWAKETIME("awake"),
-        FELLASLEEPTIME("fellAsleepIn"),
-        ASLEEPTIME("asleep"),
-        EFFICIENCY("efficiency"),
-        REMTIME("REM"),
-        DEEPTIME("deep"),
-        SLEEPBPM("sleepBPM"),
-        DAYBPM("dayBPM"),
-        WAKINGBPM("wakingBPM"),
-        AWAKEHRV("hrv"),
-        SLEEPHRV("sleepHRV"),
-        SPO2("SpO2Avg"),
-        RESPRATE("respAvg");
+        FROMDATE("fromDate", "deFecha"),
+        TODATE("toDate", "aFecha"),
+        BEDTIME("bedtime", "horaDedormir"),
+        WAKETIME("waketime", "horaDedespertarse"),
+        INBEDTIME("inBed", "enCama"),
+        AWAKETIME("awake", "despierto"),
+        FELLASLEEPTIME("fellAsleepIn", "seDurmióEn"),
+        ASLEEPTIME("asleep", "dormido"),
+        EFFICIENCY("efficiency", "eficiencia"),
+        REMTIME("REM", "???????"),
+        DEEPTIME("deep", "sueñoProfundo"),
+        SLEEPBPM("sleepBPM", "LPMdormido"),
+        DAYBPM("dayBPM", "LPMdía"),
+        WAKINGBPM("wakingBPM", "LPMdespierto"),
+        AWAKEHRV("hrv", "VFC"),
+        SLEEPHRV("sleepHRV", "VFCdormido"),
+        SPO2("SpO2Avg", "mediaSatOx"),
+        RESPRATE("respAvg", "mediaResp");
 
-        final String key;
+        final String keys[];
 
-        Data(String key) {
-            this.key = key;
+        Data(String... keys) {
+            this.keys = Arrays.copyOf(keys, keys.length);
         }
     }
 
