@@ -84,5 +84,22 @@ public class Main {
             double d = Double.parseDouble(numericalValues.get(Data.EFFICIENCY));
             return Math.clamp(d, 0, 100);
         }
+
+        public double getMetric(Data metric) {
+            String v = numericalValues.get(metric);
+            if (v == null) return 0;
+            try {
+                double d = Double.parseDouble(v);
+                if (metric == Data.EFFICIENCY) return Math.clamp(d, 0, 100);
+                return d;
+            } catch (NumberFormatException e) {
+                String[] parts = v.split(":");
+                if (parts.length == 3) {
+                    return Integer.parseInt(parts[0]) + Integer.parseInt(parts[1]) / 60.0
+                            + Integer.parseInt(parts[2]) / 3600.0;
+                }
+                return 0;
+            }
+        }
     }
 }

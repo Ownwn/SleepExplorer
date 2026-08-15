@@ -16,34 +16,50 @@ public class App extends JFrame {
     private static final int medianWindow = 14;
 
     private final List<Main.Day> days;
-    private final List<Double> items;
-    private final Scale scale;
-    private final String title;
+    private List<Double> items;
+    private Scale scale;
+    private String title;
+    private ToDoubleFunction<Main.Day> extractor;
+    private final ChartPanel panel;
 
-    private App(List<Main.Day> days, List<Double> items, Scale scale, String title) {
+    private App(List<Main.Day> days) {
         this.days = days;
-        this.items = items;
-        this.scale = scale;
-        this.title = title;
 
         setSize(width, height);
 
-        ChartPanel panel = new ChartPanel();
-        add(panel);
+        setLayout(new BorderLayout());
+
+        panel = new ChartPanel();
+        setupMetricSelector();
+        add(panel, BorderLayout.CENTER);
         setupHoverInfo(panel, days);
+
+        setMetric(Main.Data.EFFICIENCY);
     }
 
     public static void createVisualisation(List<Main.Day> days) {
-        createVisualisation(days, Main.Day::getEfficiency, "Efficiency (%)");
+        new App(days).setVisible(true);
     }
 
-    public static void createVisualisation(List<Main.Day> days, ToDoubleFunction<Main.Day> extractor, String title) {
-        List<Double> items = days.stream().map(d -> extractor.applyAsDouble(d)).toList();
+    private void setupMetricSelector() {
+        JComboBox<Main.Data> selector = new JComboBox<>(Main.Data.values());
+        selector.setSelectedItem(Main.Data.EFFICIENCY);
+        selector.addActionListener(e -> setMetric((Main.Data) selector.getSelectedItem()));
 
-        Scale scale = niceScale(items.stream().mapToDouble(Double::doubleValue).min().orElse(0),
-                items.stream().mapToDouble(Double::doubleValue).max().orElse(1));
+        JPanel topBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        topBar.add(new JLabel("Metric:"));
+        topBar.add(selector);
+        add(topBar, BorderLayout.NORTH);
+    }
 
-        new App(days, items, scale, title).setVisible(true);
+    private void setMetric(Main.Data metric) {
+        extractor = d -> d.getMetric(metric);
+        title = metric.name();
+        List<Double> newItems = days.stream().map(d -> extractor.applyAsDouble(d)).toList();
+        items = newItems;
+        scale = niceScale(newItems.stream().mapToDouble(Double::doubleValue).min().orElse(0),
+                newItems.stream().mapToDouble(Double::doubleValue).max().orElse(1));
+        panel.repaint();
     }
 
     private void setupHoverInfo(JPanel c, List<Main.Day> days) {
@@ -85,6 +101,10 @@ public class App extends JFrame {
     }
 
     private class ChartPanel extends JPanel {
+        ChartPanel() {
+            setLayout(new BorderLayout());
+        }
+
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
