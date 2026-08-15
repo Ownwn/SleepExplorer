@@ -1,5 +1,8 @@
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionListener;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.ToDoubleFunction;
 
@@ -10,12 +13,15 @@ public class App extends JFrame {
     private static final int rightMargin = 20;
     private static final int topMargin = 30;
     private static final int bottomMargin = 40;
+    private static final int medianWindow = 14;
 
+    private final List<Main.Day> days;
     private final List<Double> items;
     private final Scale scale;
     private final String title;
 
-    private App(List<Double> items, Scale scale, String title) {
+    private App(List<Main.Day> days, List<Double> items, Scale scale, String title) {
+        this.days = days;
         this.items = items;
         this.scale = scale;
         this.title = title;
@@ -24,6 +30,7 @@ public class App extends JFrame {
 
         ChartPanel panel = new ChartPanel();
         add(panel);
+        setupHoverInfo(panel, days);
     }
 
     public static void createVisualisation(List<Main.Day> days) {
@@ -36,7 +43,45 @@ public class App extends JFrame {
         Scale scale = niceScale(items.stream().mapToDouble(Double::doubleValue).min().orElse(0),
                 items.stream().mapToDouble(Double::doubleValue).max().orElse(1));
 
-        new App(items, scale, title).setVisible(true);
+        new App(days, items, scale, title).setVisible(true);
+    }
+
+    private void setupHoverInfo(JPanel c, List<Main.Day> days) {
+        c.setLayout(null);
+
+        JLabel text = new JLabel("");
+        RectangleComponent visualiserLine = new RectangleComponent(10, 1000, Color.BLACK);
+
+        text.setOpaque(true);
+        text.setBackground(Color.WHITE);
+        text.setBorder(BorderFactory.createLineBorder(Color.BLACK));
+        text.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 20));
+        c.add(text);
+        c.add(visualiserLine);
+
+        c.addMouseMotionListener(new MouseMotionListener() {
+            @Override
+            public void mouseDragged(MouseEvent e) {
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                double plotWidth = c.getWidth() - leftMargin - rightMargin;
+                double itemWidth = plotWidth / items.size();
+
+                int numIndex = (int) ((e.getX() - leftMargin) / itemWidth);
+                if (numIndex < days.size() && numIndex >= 0) {
+                    Main.Day d = days.get(numIndex);
+
+                    double lineX = leftMargin + numIndex * itemWidth;
+                    text.setText("<html>" + d + "</html>");
+                    text.setBounds((int) (lineX + 10), c.getHeight() - 300, 420, 120);
+                    visualiserLine.setBounds((int) (lineX + 5), 0, 1, 5000);
+                } else {
+                    text.setText("");
+                }
+            }
+        });
     }
 
     private class ChartPanel extends JPanel {
@@ -74,24 +119,56 @@ public class App extends JFrame {
             g2.drawLine(leftMargin, topMargin, leftMargin, bottomY);
             g2.drawLine(leftMargin, bottomY, w - rightMargin, bottomY);
 
-            // bars
-            for (int i = 0; i < items.size(); i++) {
-                double value = items.get(i);
-                int x = leftMargin + (int) (i * itemWidth);
-                int barTop = (int) getYScale(scale, value, plotHeight, bottomY);
-                int barWidth = Math.max(1, (int) itemWidth - 2);
-                g2.setColor(new Color(0x4A, 0x90, 0xD9));
-                g2.fillRect(x + 1, barTop, barWidth, bottomY - barTop);
-                g2.setColor(Color.DARK_GRAY);
-                g2.drawRect(x + 1, barTop, barWidth, bottomY - barTop);
-            }
+            // raw line
+            g2.setColor(new Color(0x4A, 0x90, 0xD9, 160));
+            g2.setStroke(new BasicStroke(1f));
+            drawSeries(g2, items, itemWidth, plotHeight, bottomY);
+
+            // rolling median line
+            g2.setColor(new Color(0xC0, 0x39, 0x2B));
+            g2.setStroke(new BasicStroke(3f));
+            drawSeries(g2, rollingMedian(items), itemWidth, plotHeight, bottomY);
+
+            g2.setStroke(new BasicStroke(1f));
 
             // title
             g2.setColor(Color.BLACK);
             g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
             FontMetrics fm = g2.getFontMetrics();
             g2.drawString(title, (w - fm.stringWidth(title)) / 2, 22);
+
+
         }
+    }
+
+    private void drawSeries(Graphics2D g2, List<Double> series, double itemWidth, double plotHeight, int bottomY) {
+        if (series.isEmpty()) {
+            return;
+        }
+        Polygon poly = new Polygon();
+        for (int i = 0; i < series.size(); i++) {
+            int x = leftMargin + (int) (i * itemWidth);
+            int y = (int) getYScale(scale, series.get(i), plotHeight, bottomY);
+            poly.addPoint(x, y);
+        }
+        g2.drawPolyline(poly.xpoints, poly.ypoints, poly.npoints);
+    }
+
+    private static List<Double> rollingMedian(List<Double> values) {
+        List<Double> result = new ArrayList<>(values.size());
+        for (int i = 0; i < values.size(); i++) {
+            int start = Math.max(0, i - medianWindow / 2);
+            int end = Math.min(values.size(), i + medianWindow / 2 + 1);
+            double[] window = values.subList(start, end).stream().mapToDouble(Double::doubleValue).sorted().toArray();
+            double median;
+            if (window.length % 2 == 1) {
+                median = window[window.length / 2];
+            } else {
+                median = (window[window.length / 2 - 1] + window[window.length / 2]) / 2.0;
+            }
+            result.add(median);
+        }
+        return result;
     }
 
     private static double getYScale(Scale scale, double value, double plotHeight, int bottomY) {
