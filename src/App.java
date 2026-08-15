@@ -11,16 +11,18 @@ public class App extends JFrame {
     private static final int topMargin = 30;
     private static final int bottomMargin = 40;
 
-    private App(ConsumerWithGraphics draw) {
+    private final List<Double> items;
+    private final Scale scale;
+    private final String title;
+
+    private App(List<Double> items, Scale scale, String title) {
+        this.items = items;
+        this.scale = scale;
+        this.title = title;
+
         setSize(width, height);
 
-        JPanel panel = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                super.paintComponent(g);
-                draw.accept((Graphics2D) g);
-            }
-        };
+        ChartPanel panel = new ChartPanel();
         add(panel);
     }
 
@@ -34,38 +36,43 @@ public class App extends JFrame {
         Scale scale = niceScale(items.stream().mapToDouble(Double::doubleValue).min().orElse(0),
                 items.stream().mapToDouble(Double::doubleValue).max().orElse(1));
 
-        ConsumerWithGraphics toDraw = drawer(scale, items, title);
-        new App(toDraw).setVisible(true);
+        new App(items, scale, title).setVisible(true);
     }
 
-    private static ConsumerWithGraphics drawer(Scale scale, List<Double> items, String title) {
-        double plotWidth = width - leftMargin - rightMargin;
-        double plotHeight = height - topMargin - bottomMargin;
-        double itemWidth = plotWidth / items.size();
+    private class ChartPanel extends JPanel {
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g;
 
-        return g -> {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth();
+            int h = getHeight();
 
-            g.setColor(Color.WHITE);
-            g.fillRect(0, 0, width, height);
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-            int bottomY = height - bottomMargin;
+            g2.setColor(Color.WHITE);
+            g2.fillRect(0, 0, w, h);
+
+            double plotWidth = w - leftMargin - rightMargin;
+            double plotHeight = h - topMargin - bottomMargin;
+            double itemWidth = plotWidth / items.size();
+            int bottomY = h - bottomMargin;
 
             // gridlines + Y axis labels
-            g.setColor(Color.LIGHT_GRAY);
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+            g2.setColor(Color.LIGHT_GRAY);
+            g2.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
             for (double tick = scale.low; tick <= scale.high + 1e-9; tick += scale.step) {
                 int y = (int) getYScale(scale, tick, plotHeight, bottomY);
-                g.drawLine(leftMargin, y, width - rightMargin, y);
-                g.setColor(Color.BLACK);
-                g.drawString(formatTick(tick), 8, y + 4);
-                g.setColor(Color.LIGHT_GRAY);
+                g2.drawLine(leftMargin, y, w - rightMargin, y);
+                g2.setColor(Color.BLACK);
+                g2.drawString(formatTick(tick), 8, y + 4);
+                g2.setColor(Color.LIGHT_GRAY);
             }
 
             // axes
-            g.setColor(Color.BLACK);
-            g.drawLine(leftMargin, topMargin, leftMargin, bottomY);
-            g.drawLine(leftMargin, bottomY, width - rightMargin, bottomY);
+            g2.setColor(Color.BLACK);
+            g2.drawLine(leftMargin, topMargin, leftMargin, bottomY);
+            g2.drawLine(leftMargin, bottomY, w - rightMargin, bottomY);
 
             // bars
             for (int i = 0; i < items.size(); i++) {
@@ -73,18 +80,18 @@ public class App extends JFrame {
                 int x = leftMargin + (int) (i * itemWidth);
                 int barTop = (int) getYScale(scale, value, plotHeight, bottomY);
                 int barWidth = Math.max(1, (int) itemWidth - 2);
-                g.setColor(new Color(0x4A, 0x90, 0xD9));
-                g.fillRect(x + 1, barTop, barWidth, bottomY - barTop);
-                g.setColor(Color.DARK_GRAY);
-                g.drawRect(x + 1, barTop, barWidth, bottomY - barTop);
+                g2.setColor(new Color(0x4A, 0x90, 0xD9));
+                g2.fillRect(x + 1, barTop, barWidth, bottomY - barTop);
+                g2.setColor(Color.DARK_GRAY);
+                g2.drawRect(x + 1, barTop, barWidth, bottomY - barTop);
             }
 
             // title
-            g.setColor(Color.BLACK);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-            FontMetrics fm = g.getFontMetrics();
-            g.drawString(title, (width - fm.stringWidth(title)) / 2, 22);
-        };
+            g2.setColor(Color.BLACK);
+            g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+            FontMetrics fm = g2.getFontMetrics();
+            g2.drawString(title, (w - fm.stringWidth(title)) / 2, 22);
+        }
     }
 
     private static double getYScale(Scale scale, double value, double plotHeight, int bottomY) {
@@ -127,9 +134,4 @@ public class App extends JFrame {
     }
 
     private record Scale(double low, double high, double step) {}
-
-    @FunctionalInterface
-    private interface ConsumerWithGraphics {
-        void accept(Graphics2D g);
-    }
 }
