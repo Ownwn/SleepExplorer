@@ -1,4 +1,7 @@
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 public class Main {
@@ -47,30 +50,56 @@ public class Main {
         return days;
     }
 
-    enum Data {
-        FROMDATE("fromDate", "deFecha"),
-        TODATE("toDate", "aFecha"),
-        BEDTIME("bedtime", "horaDedormir"),
-        WAKETIME("waketime", "horaDedespertarse"),
-        INBEDTIME("inBed", "enCama"),
-        AWAKETIME("awake", "despierto"),
-        FELLASLEEPTIME("fellAsleepIn", "seDurmióEn"),
-        ASLEEPTIME("asleep", "dormido"),
-        EFFICIENCY("efficiency", "eficiencia"),
-        REMTIME("REM", "???????"),
-        DEEPTIME("deep", "sueñoProfundo"),
-        SLEEPBPM("sleepBPM", "LPMdormido"),
-        DAYBPM("dayBPM", "LPMdía"),
-        WAKINGBPM("wakingBPM", "LPMdespierto"),
-        AWAKEHRV("hrv", "VFC"),
-        SLEEPHRV("sleepHRV", "VFCdormido"),
-        SPO2("SpO2Avg", "mediaSatOx"),
-        RESPRATE("respAvg", "mediaResp");
+    enum Unit {
+        DATE(""), DURATION(""), PERCENT("%"), BPM(" bpm"), MS(" ms"), BREATHS(" /min");
 
+        final String suffix;
+
+        Unit(String suffix) {
+            this.suffix = suffix;
+        }
+    }
+
+    enum Data {
+        FROMDATE("From date", Unit.DATE, true, "fromDate", "deFecha"),
+        TODATE("To date", Unit.DATE, true, "toDate", "aFecha"),
+        BEDTIME("Bedtime", Unit.DATE, true, "bedtime", "horaDedormir"),
+        WAKETIME("Wake time", Unit.DATE, true, "waketime", "horaDedespertarse"),
+        INBEDTIME("Time in bed", Unit.DURATION, false, "inBed", "enCama"),
+        AWAKETIME("Time awake", Unit.DURATION, true, "awake", "despierto"),
+        FELLASLEEPTIME("Time to fall asleep", Unit.DURATION, true, "fellAsleepIn", "seDurmióEn"),
+        ASLEEPTIME("Time asleep", Unit.DURATION, false, "asleep", "dormido"),
+        EFFICIENCY("Sleep efficiency", Unit.PERCENT, false, "efficiency", "eficiencia"),
+        REMTIME("REM sleep", Unit.DURATION, false, "REM", "???????"),
+        DEEPTIME("Deep sleep", Unit.DURATION, false, "deep", "sueñoProfundo"),
+        SLEEPBPM("Sleeping heart rate", Unit.BPM, false, "sleepBPM", "LPMdormido"),
+        DAYBPM("Daytime heart rate", Unit.BPM, false, "dayBPM", "LPMdía"),
+        WAKINGBPM("Waking heart rate", Unit.BPM, false, "wakingBPM", "LPMdespierto"),
+        AWAKEHRV("HRV (awake)", Unit.MS, false, "hrv", "VFC"),
+        SLEEPHRV("HRV (asleep)", Unit.MS, false, "sleepHRV", "VFCdormido"),
+        SPO2("Blood oxygen (SpO2)", Unit.PERCENT, false, "SpO2Avg", "mediaSatOx"),
+        RESPRATE("Respiratory rate", Unit.BREATHS, false, "respAvg", "mediaResp");
+
+        final String label;
+        final Unit unit;
+        /** false if a value of exactly 0 means "not recorded" rather than a real measurement */
+        final boolean zeroIsValid;
         final String keys[];
 
-        Data(String... keys) {
+        Data(String label, Unit unit, boolean zeroIsValid, String... keys) {
+            this.label = label;
+            this.unit = unit;
+            this.zeroIsValid = zeroIsValid;
             this.keys = Arrays.copyOf(keys, keys.length);
+        }
+
+        boolean isPlottable() {
+            return unit != Unit.DATE;
+        }
+
+        @Override
+        public String toString() {
+            return label;
         }
     }
 
@@ -85,20 +114,41 @@ public class Main {
             return Math.clamp(d, 0, 100);
         }
 
+        /** @return the value, or NaN if it is missing or unparseable */
         public double getMetric(Data metric) {
             String v = numericalValues.get(metric);
-            if (v == null) return 0;
+            if (v == null || v.isBlank()) return Double.NaN;
+            double d;
             try {
-                double d = Double.parseDouble(v);
-                if (metric == Data.EFFICIENCY) return Math.clamp(d, 0, 100);
-                return d;
+                d = Double.parseDouble(v);
             } catch (NumberFormatException e) {
                 String[] parts = v.split(":");
-                if (parts.length == 3) {
-                    return Integer.parseInt(parts[0]) + Integer.parseInt(parts[1]) / 60.0
+                if (parts.length != 3) return Double.NaN;
+                try {
+                    d = Integer.parseInt(parts[0]) + Integer.parseInt(parts[1]) / 60.0
                             + Integer.parseInt(parts[2]) / 3600.0;
+                } catch (NumberFormatException e2) {
+                    return Double.NaN;
                 }
-                return 0;
+            }
+            if (d == 0 && !metric.zeroIsValid) return Double.NaN;
+            if (metric == Data.EFFICIENCY) return Math.clamp(d, 0, 100);
+            return d;
+        }
+
+        /** The evening this night started on, based on bedtime (shifted back so post-midnight bedtimes count as the previous evening). */
+        public LocalDate date() {
+            LocalDateTime bed = dateTime(Data.BEDTIME);
+            return bed == null ? null : bed.minusHours(6).toLocalDate();
+        }
+
+        public LocalDateTime dateTime(Data which) {
+            String v = isoTimes.get(which);
+            if (v == null) return null;
+            try {
+                return LocalDateTime.parse(v.trim().replace(' ', 'T'));
+            } catch (DateTimeParseException e) {
+                return null;
             }
         }
     }

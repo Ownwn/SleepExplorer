@@ -21,7 +21,7 @@ public class CsvParser {
 
     public void searchForCsv() {
         for (File file : parentPath.toAbsolutePath().toFile().listFiles()) {
-            if (file.getName().endsWith(".csv")) {
+            if (file.getName().endsWith("newsleep.csv")) {
                 csvFile = file;
                 assert csvFile.exists();
                 assert !csvFile.isDirectory();
